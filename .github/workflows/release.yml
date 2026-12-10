@@ -1,25 +1,95 @@
+name: Release
 on:
   push:
-
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: userbuild-stable
+  cancel-in-progress: false
+permissions:
+  contents: read
 jobs:
-  semantic-release:
-    permissions:
-      id-token: write # required for OIDC
-      contents: write # read and write access to repository contents
-      issues: write  
+  plan:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # semantic-release verifies push access in dry-run mode
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v6
         with:
           node-version: latest
-        #[semantic-release]: node version >=20.8.1 is required. Found v18.20.5.
       - uses: oven-sh/setup-bun@v2
-      - run: bun i
-      - run: bun run test
-      - run: bun run build
-      - run: bunx semantic-release
+      - run: bun install --frozen-lockfile
+      - run: bun run build && bun run test
+      - id: plan
+        run: ./node_modules/.bin/semantic-release --dry-run
         env:
-          # reminder to setup read/write permission for this token
-          # here: REPO_URL/settings/actions
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          USERBUILD_RELEASE_PLAN: 'true'
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.version != ''
+    uses: ./.github/workflows/rust-npm-release.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+
+  release:
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+    outputs:
+      tagged: ${{ steps.check.outputs.tagged }}
+    env:
+      PLANNED_VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: latest
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: ./node_modules/.bin/semantic-release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - id: check
+        run: |
+          tag="refs/tags/v$PLANNED_VERSION"
+          if git show-ref --verify --quiet "$tag"; then
+            test "$(git rev-parse "$tag^{commit}")" = "$GITHUB_SHA"
+            echo 'tagged=true' >> "$GITHUB_OUTPUT"
+          fi
+
+  publish:
+    needs: [plan, release]
+    if: needs.release.outputs.tagged == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PLANNED_VERSION: ${{ needs.plan.outputs.version }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "v$PLANNED_VERSION"
+      - uses: snomiao/rustify/actions/publish@releases/v1
+
+  verify:
+    needs: publish
+    uses: snomiao/rustify/.github/workflows/rust-npm-verify.yml@releases/v1
+    with:
+      smoke: userbuild --help
+      smoke-expect: write only the .meta.js
+      smoke-no-binary: 'userbuild --help => write only the .meta.js'

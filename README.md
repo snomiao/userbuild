@@ -27,6 +27,14 @@ bunx userbuild src/demo.user.ts -- --minify
 
 This command will compile `src/demo.user.ts` into a bundled `src/demo.user.js`, maintaining the UserScript metadata and applying any specified Bun build options.
 
+## Native metadata and npm installs
+
+`userbuild demo.user.ts --meta-only --outdir dist` writes `dist/demo.meta.js` without compiling or executing the script. A single concrete `.user.ts` file uses Rust to extract its header and write the update stub. The existing `--meta` also emits the compiled `.user.js`; Rust handles the header and calls the installed Bun compiler for the bundle. Globs and other build options use the original implementation. Compiling TypeScript still requires Bun. Metadata-only work can run on a Node-only installation.
+
+The npm build produces native versions for x64 and arm64 on Linux, macOS and Windows. Install with `bun i -g userbuild`, `npm i -g userbuild` or `pnpm add -g userbuild`. The launcher prefers Bun and its install script selects Node when needed; pnpm can require `pnpm approve-builds -g` for a global install. If the optional binary package is absent, the JavaScript CLI remains available.
+
+Release versions are still selected by semantic-release on main. The release workflow builds and install-tests the native packages before tagging the tested revision and publishing through the existing npm trusted publisher in `release.yml`. `bun run release` dispatches that same workflow for main. The PR workflow only builds and tests.
+
 ## Developer
 
 - **Author**: Snomiao ([snomiao@gmail.com](mailto:snomiao@gmail.com))
