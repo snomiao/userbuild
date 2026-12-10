@@ -126,7 +126,16 @@ try {
       reference,
     );
     assert.equal(readFileSync(join(shim, "called.txt"), "utf8").trim(), "used");
-    console.log("PASS Windows bun.cmd-only compiler lookup");
+    const invalidArg = invoke(binary, [src, "--outdir=line\nbreak", "--meta"], {
+      PATH: shim,
+      PATHEXT: ".CMD",
+    });
+    assert.equal(invalidArg.status, 127);
+    assert.match(invalidArg.stderr, /batch shim cannot pass this argument unchanged/);
+    const missing = invoke(binary, args, { PATH: join(tmp, "empty-path") });
+    assert.equal(missing.status, 127);
+    assert.match(missing.stderr, /requires Bun to compile/);
+    console.log("PASS Windows bun.cmd lookup, invalid shim arguments and missing compiler");
   }
   for (const invalid of ["const value: number = ;", 'import "./unavailable-file.ts";']) {
     const header = "// ==UserScript==\n// @name invalid\n// ==/UserScript==\n";
