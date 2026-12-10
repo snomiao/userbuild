@@ -23,6 +23,14 @@ jobs:
       js-build: bun install --frozen-lockfile && bun run build && bun run test
       parity: bun install --frozen-lockfile && bun run build && node tests/native/parity.mjs
       parity-platforms: '["linux-x64","darwin-arm64","win32-x64"]'
-      smoke: userbuild --help
-      smoke-expect: write only the .meta.js
-      smoke-no-binary: 'userbuild --help => write only the .meta.js'
+      smoke: userbuild --version
+      smoke-extra: |
+        [handback] userbuild --help => write only the .meta.js
+        [native] userbuild npm-dist/main/examples/header.user.ts --meta-only --outdir=metadata-smoke
+      smoke-node-only: &single-runtime |
+        userbuild --help => write only the .meta.js
+        [native] userbuild npm-dist/main/examples/header.user.ts --meta-only --outdir=metadata-smoke
+      smoke-bun-only: *single-runtime
+      smoke-no-binary: |
+        userbuild --help => write only the .meta.js
+        [handback] userbuild npm-dist/main/examples/header.user.ts --meta-only --outdir=metadata-smoke

@@ -90,6 +90,14 @@ jobs:
     needs: publish
     uses: snomiao/rustify/.github/workflows/rust-npm-verify.yml@releases/v1
     with:
-      smoke: userbuild --help
-      smoke-expect: write only the .meta.js
-      smoke-no-binary: 'userbuild --help => write only the .meta.js'
+      smoke: userbuild --version
+      smoke-extra: |
+        [handback] userbuild --help => write only the .meta.js
+        [native] userbuild npm-dist/main/examples/header.user.ts --meta-only --outdir=metadata-smoke
+      smoke-node-only: &single-runtime |
+        userbuild --help => write only the .meta.js
+        [native] userbuild npm-dist/main/examples/header.user.ts --meta-only --outdir=metadata-smoke
+      smoke-bun-only: *single-runtime
+      smoke-no-binary: |
+        userbuild --help => write only the .meta.js
+        [handback] userbuild npm-dist/main/examples/header.user.ts --meta-only --outdir=metadata-smoke

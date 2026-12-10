@@ -2,7 +2,7 @@ use std::{
     env, fs,
     io::{self, Write},
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::{Child, Command, Stdio},
 };
 
 #[allow(dead_code)]
@@ -69,16 +69,68 @@ fn banner(source: &str) -> Option<&str> {
     Some(&source[start..end + usize::from(source[end..].starts_with('\n'))])
 }
 
-fn compile(root: &Path, build: &Build, banner: &str) -> Result<i32, String> {
-    let mut command = Command::new("bun");
+// An npm installation of Bun can expose only bun.cmd on PATH. Rust searches
+// directly for .exe when given a bare name, so use PATHEXT order on Windows.
+#[cfg(windows)]
+fn bun_on_path() -> io::Result<PathBuf> {
+    let path = env::var_os("PATH").unwrap_or_default();
+    let pathext = env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into());
+    let names: Vec<_> = pathext
+        .split(';')
+        .map(str::to_ascii_lowercase)
+        .filter(|ext| matches!(ext.as_str(), ".exe" | ".com" | ".cmd" | ".bat"))
+        .map(|ext| format!("bun{ext}"))
+        .collect();
+    for dir in env::split_paths(&path).filter(|dir| !dir.as_os_str().is_empty()) {
+        for name in &names {
+            let file = dir.join(name);
+            if file.is_file() {
+                return Ok(file);
+            }
+        }
+    }
+    Err(io::ErrorKind::NotFound.into())
+}
+
+fn start_compiler(root: &Path, build: &Build) -> io::Result<Child> {
+    #[cfg(windows)]
+    let program = bun_on_path()?;
+    #[cfg(not(windows))]
+    let program = Path::new("bun");
+    let mut command = Command::new(program.as_os_str());
     command.arg(root.join("compile.mjs")).arg(&build.entry);
     if let Some(dir) = &build.outdir {
-        command.arg(dir);
+        command.arg(format!("--outdir={dir}"));
     }
-    let mut child = match command.stdin(Stdio::piped()).spawn() {
+    let result = command.stdin(Stdio::piped()).spawn();
+    #[cfg(windows)]
+    if let Err(err) = &result {
+        let ext = program
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .unwrap_or("");
+        if err.kind() == io::ErrorKind::InvalidInput
+            && (ext.eq_ignore_ascii_case("cmd") || ext.eq_ignore_ascii_case("bat"))
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "the Bun batch shim cannot pass this argument unchanged; put bun.exe ahead of the shim on PATH",
+            ));
+        }
+    }
+    result
+}
+
+fn compile(root: &Path, build: &Build, banner: &str) -> Result<i32, String> {
+    let mut child = match start_compiler(root, build) {
         Ok(child) => child,
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
             eprintln!("userbuild requires Bun to compile a userscript; --meta-only runs on Node.");
+            return Ok(127);
+        }
+        #[cfg(windows)]
+        Err(e) if e.kind() == io::ErrorKind::InvalidInput => {
+            eprintln!("cannot start Bun: {e}");
             return Ok(127);
         }
         Err(e) => return Err(e.to_string()),
