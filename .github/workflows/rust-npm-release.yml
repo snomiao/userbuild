@@ -1,0 +1,28 @@
+name: Rust npm build
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version for a build-only rehearsal
+        type: string
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  build:
+    uses: snomiao/rustify/.github/workflows/rust-npm-build.yml@releases/v1
+    with:
+      manifest: rs/Cargo.toml
+      bins: userbuild
+      version: ${{ inputs.version }}
+      js-build: bun install --frozen-lockfile && bun run build && bun run test
+      parity: bun install --frozen-lockfile && bun run build && node tests/native/parity.mjs
+      parity-platforms: '["linux-x64","darwin-arm64","win32-x64"]'
+      smoke: userbuild --help
+      smoke-expect: write only the .meta.js
+      smoke-no-binary: 'userbuild --help => write only the .meta.js'

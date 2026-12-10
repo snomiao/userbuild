@@ -12,16 +12,20 @@
   "author": "snomiao <snomiao@gmail.com>",
   "files": [
     "*.ts",
-    "dist"
+    "dist",
+    "compile.mjs",
+    "meta.mjs"
   ],
   "main": "./dist/index.js",
-  "bin": "./cli.ts",
+  "bin": {
+    "userbuild": "dist/cli.mjs"
+  },
   "repository": "https://github.com/snomiao/userbuild",
   "scripts": {
-    "build": "bun build index.ts --outdir=dist --target=bun",
+    "build": "bun build index.ts --outdir=dist --target=bun && bun build cli.ts --target=node --format=esm --packages=external --outfile=dist/cli.mjs",
     "prepare": "husky",
     "prerelease": "bun run build && bun run test",
-    "release": "bunx semantic-release",
+    "release": "gh workflow run release.yml --ref main",
     "test": "bun test"
   },
   "dependencies": {
@@ -50,5 +54,26 @@
     "types": "./index.ts"
   },
   "module": "index.ts",
-  "types": "./index.ts"
+  "types": "./index.ts",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "rustify": {
+    "mode": "hybrid",
+    "rootEnv": "USERBUILD_PACKAGE_ROOT",
+    "bins": {
+      "userbuild": "userbuild"
+    }
+  },
+  "release": {
+    "branches": [
+      "main"
+    ],
+    "plugins": [
+      "@semantic-release/commit-analyzer",
+      "@semantic-release/release-notes-generator",
+      "./scripts/stable-release.cjs",
+      "@semantic-release/github"
+    ]
+  }
 }
