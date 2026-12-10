@@ -23,7 +23,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
-          node-version: latest
+          node-version: 24 # semantic-release needs ^22.14 || >=24.10; "latest" can be a prerelease
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bun run build && bun run test
@@ -57,7 +57,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
-          node-version: latest
+          node-version: 24 # semantic-release needs ^22.14 || >=24.10; "latest" can be a prerelease
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: ./node_modules/.bin/semantic-release
