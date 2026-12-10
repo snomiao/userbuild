@@ -31,6 +31,8 @@ This command will compile `src/demo.user.ts` into a bundled `src/demo.user.js`, 
 
 `userbuild demo.user.ts --meta-only --outdir dist` writes `dist/demo.meta.js` without compiling or executing the script. A single concrete `.user.ts` file uses Rust to extract its header and write the update stub. The existing `--meta` also emits the compiled `.user.js`; Rust handles the header and calls the installed Bun compiler for the bundle. Globs and other build options use the original implementation. Compiling TypeScript still requires Bun. Metadata-only work can run on a Node-only installation.
 
+`userbuild --version` prints the installed userbuild package version, including when run inside another project.
+
 The npm build produces native versions for x64 and arm64 on Linux, macOS and Windows. Install with `bun i -g userbuild`, `npm i -g userbuild` or `pnpm add -g userbuild`. The launcher prefers Bun and its install script selects Node when needed; pnpm can require `pnpm approve-builds -g` for a global install. If the optional binary package is absent, the JavaScript CLI remains available.
 
 For a project install with pnpm 11 or later, `pnpm add userbuild` can exit with `ERR_PNPM_IGNORED_BUILDS` even when Bun is installed. Run `pnpm approve-builds` in the project, select `userbuild`, and run `pnpm install` again. This approves its launcher install script for that project. To allow it during installation, use `pnpm add userbuild --allow-build=userbuild`.

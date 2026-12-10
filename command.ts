@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import yargs from "yargs";
 import { writeMetadataOnly } from "./meta.mjs";
 
@@ -6,6 +7,10 @@ import { writeMetadataOnly } from "./meta.mjs";
 export function runBuildCli(
   compileWithHeader?: (entries: string[], outdir?: string) => Promise<void>,
 ) {
+  // Resolve this package's exported dist/index.js. A package manager may put
+  // the CLI under a project with a different package.json and version.
+  const manifest = new URL("../package.json", import.meta.resolve("userbuild"));
+  const { version } = JSON.parse(readFileSync(manifest, "utf8"));
   return yargs(process.argv.slice(2))
     .scriptName("userbuild")
     .example(
@@ -89,6 +94,6 @@ export function runBuildCli(
       }
     )
     .help()
-    .version()
+    .version(version)
     .parseAsync();
 }

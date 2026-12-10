@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+  cpSync,
   mkdtempSync,
   mkdirSync,
   readFileSync,
   readdirSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -55,6 +57,22 @@ function invoke(command, args, overrides = {}) {
   };
 }
 try {
+  // yargs' default package lookup can escape an installed dependency and
+  // report the consumer's version. Exercise both runtimes from that layout.
+  writeFileSync(join(tmp, "package.json"), JSON.stringify({ name: "fixture", version: "9.8.7" }));
+  const installed = join(tmp, "node_modules", "userbuild");
+  mkdirSync(installed, { recursive: true });
+  cpSync(join(root, "dist"), join(installed, "dist"), { recursive: true });
+  const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  writeFileSync(join(installed, "package.json"), JSON.stringify({ ...manifest, version: "7.6.5" }));
+  symlinkSync(join(root, "node_modules"), join(installed, "node_modules"), "junction");
+  for (const runtime of [process.execPath, "bun"]) {
+    const version = spawnSync(runtime, [join(installed, "dist/cli.mjs"), "--version"], {
+      cwd: tmp, env, encoding: "utf8",
+    });
+    assert.equal(version.status, 0, version.stderr);
+    assert.equal(version.stdout.trim(), "7.6.5");
+  }
   writeFileSync(join(tmp, "lib.ts"), "export const value: number = 7;\n");
   const js = [process.execPath, join(root, "dist/cli.mjs")];
   for (const nl of ["\n", "\r\n"]) {
