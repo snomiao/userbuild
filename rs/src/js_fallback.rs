@@ -303,15 +303,13 @@ pub fn run(entry: &str) -> ! {
     #[cfg(windows)]
     {
         stay_alive_on_ctrl_c();
-        let path = std::env::var_os("PATH").unwrap_or_default();
-        let pathext = std::env::var("PATHEXT").unwrap_or_else(|_| DEFAULT_PATHEXT.to_string());
         let line = interpreter(&first_line(&read_head(&script)));
         let named = line.is_some();
         let candidates = runtimes(&script, line, runs_on_node(&root));
         // For each runtime tried: None when it is not on PATH.
         let mut outcomes: Vec<(&str, Option<std::io::Error>)> = Vec::new();
         for runtime in &candidates {
-            let Some(program) = find_program(&runtime[0], std::env::split_paths(&path), &pathext, |file| file.is_file()) else {
+            let Some(program) = runtime_path(&runtime[0]) else {
                 outcomes.push((&runtime[0], None));
                 continue;
             };
@@ -898,6 +896,14 @@ fn missing_runtime(script: &std::path::Path, named: bool, outcomes: &[(&str, Opt
     };
     let hint = if names == ["bun"] { ". See https://bun.sh" } else { "" };
     format!("cannot run {}: {what}{reasons}{hint}", script.display())
+}
+
+/// Find an installed runtime, including npm's Windows command shims.
+#[cfg(windows)]
+pub(super) fn runtime_path(name: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    let pathext = std::env::var("PATHEXT").unwrap_or_else(|_| DEFAULT_PATHEXT.to_string());
+    find_program(name, std::env::split_paths(&path), &pathext, |file| file.is_file())
 }
 
 /// The command a `#!` line asks for, without its directory, as the package

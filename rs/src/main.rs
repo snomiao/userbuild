@@ -2,7 +2,7 @@ use std::{
     env, fs,
     io::{self, Write},
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::{Child, Command, Stdio},
 };
 
 #[allow(dead_code)]
@@ -69,13 +69,21 @@ fn banner(source: &str) -> Option<&str> {
     Some(&source[start..end + usize::from(source[end..].starts_with('\n'))])
 }
 
-fn compile(root: &Path, build: &Build, banner: &str) -> Result<i32, String> {
-    let mut command = Command::new("bun");
+fn start_compiler(root: &Path, build: &Build) -> io::Result<Child> {
+    #[cfg(windows)]
+    let program = js_fallback::runtime_path("bun").ok_or(io::ErrorKind::NotFound)?;
+    #[cfg(not(windows))]
+    let program = "bun";
+    let mut command = Command::new(program);
     command.arg(root.join("compile.mjs")).arg(&build.entry);
     if let Some(dir) = &build.outdir {
-        command.arg(dir);
+        command.arg(format!("--outdir={dir}"));
     }
-    let mut child = match command.stdin(Stdio::piped()).spawn() {
+    command.stdin(Stdio::piped()).spawn()
+}
+
+fn compile(root: &Path, build: &Build, banner: &str) -> Result<i32, String> {
+    let mut child = match start_compiler(root, build) {
         Ok(child) => child,
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
             eprintln!("userbuild requires Bun to compile a userscript; --meta-only runs on Node.");

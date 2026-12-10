@@ -33,6 +33,8 @@ This command will compile `src/demo.user.ts` into a bundled `src/demo.user.js`, 
 
 The npm build produces native versions for x64 and arm64 on Linux, macOS and Windows. Install with `bun i -g userbuild`, `npm i -g userbuild` or `pnpm add -g userbuild`. The launcher prefers Bun and its install script selects Node when needed; pnpm can require `pnpm approve-builds -g` for a global install. If the optional binary package is absent, the JavaScript CLI remains available.
 
+For a project install with pnpm 11 or later, `pnpm add userbuild` can exit with `ERR_PNPM_IGNORED_BUILDS` even when Bun is installed. Run `pnpm approve-builds` in the project, select `userbuild`, and run `pnpm install` again. This approves its launcher install script for that project. To allow it during installation, use `pnpm add userbuild --allow-build=userbuild`.
+
 Release versions are still selected by semantic-release on main. The release workflow builds and install-tests the native packages before tagging the tested revision and publishing through the existing npm trusted publisher in `release.yml`. `bun run release` dispatches that same workflow for main. The PR workflow only builds and tests.
 
 ## Developer

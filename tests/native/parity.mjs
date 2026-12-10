@@ -30,9 +30,15 @@ const src = "demo ä.user.ts";
 const out = join(tmp, "result");
 function invoke(command, args, overrides = {}) {
   rmSync(out, { recursive: true, force: true });
+  const childEnv = { ...env };
+  if (process.platform === "win32" && overrides.PATH !== undefined) {
+    for (const key of Object.keys(childEnv)) {
+      if (key.toUpperCase() === "PATH") delete childEnv[key];
+    }
+  }
   const result = spawnSync(command, args, {
     cwd: tmp,
-    env: { ...env, ...overrides },
+    env: { ...childEnv, ...overrides },
     encoding: "utf8",
     timeout: 15000,
   });
@@ -83,11 +89,42 @@ try {
       only,
     );
   }
+  if (process.platform === "win32") {
+    const bun = spawnSync("bun", ["-e", "process.stdout.write(process.execPath)"], {
+      encoding: "utf8",
+    });
+    assert.equal(bun.status, 0, bun.stderr);
+    const shim = join(tmp, "shim");
+    mkdirSync(shim);
+    writeFileSync(
+      join(shim, "bun.cmd"),
+      `@echo off\r\necho used>"%~dp0called.txt"\r\n"${bun.stdout}" %*\r\n`,
+    );
+    const args = [src, "--outdir=result", "--meta"];
+    const reference = invoke("bun", [join(root, "cli.ts"), ...args]);
+    assert.equal(reference.status, 0, reference.stderr);
+    assert.deepEqual(
+      invoke(binary, args, { PATH: shim, PATHEXT: ".CMD" }),
+      reference,
+    );
+    assert.equal(readFileSync(join(shim, "called.txt"), "utf8").trim(), "used");
+    console.log("PASS Windows bun.cmd-only compiler lookup");
+  }
+  for (const invalid of ["const value: number = ;", 'import "./unavailable-file.ts";']) {
+    const header = "// ==UserScript==\n// @name invalid\n// ==/UserScript==\n";
+    writeFileSync(join(tmp, src), header + invalid + "\n");
+    const args = [src, "--outdir=result", "--meta"];
+    const reference = invoke("bun", [join(root, "cli.ts"), ...args]);
+    assert.equal(reference.status, 1);
+    assert.match(reference.stderr, /userbuild <files\.\.>/);
+    assert.match(reference.stderr, /error:/i);
+    assert.deepEqual(invoke(binary, args), reference);
+  }
   writeFileSync(join(tmp, src), "console.log(1);\n");
   const args = [src, "--meta-only", "--outdir", "result"];
   assert.deepEqual(invoke(binary, args), invoke(js[0], [js[1], ...args]));
   console.log(
-    "PASS LF/CRLF metadata, compiler bytes, imports, Node fallback, no-runtime metadata and missing header",
+    "PASS LF/CRLF metadata, compiler bytes, imports, build diagnostics, Node fallback, no-runtime metadata and missing header",
   );
 } finally {
   rmSync(tmp, { recursive: true, force: true });
